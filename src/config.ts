@@ -13,7 +13,7 @@ export interface Frame {
 }
 /** Decoration primitive. x/y/sizes are in units of pet size; x from center, y down from body top. */
 export interface Part {
-  type: "ellipse" | "rect" | "ring" | "logo" | "poly";
+  type: "ellipse" | "rect" | "ring" | "logo" | "poly" | "text";
   x: number; y: number; color: string;
   rx?: number; ry?: number; w?: number; h?: number; r?: number; width?: number; rot?: number;
   a0?: number; a1?: number; // ellipse: only the arc from a0 to a1 (radians), closed straight across
@@ -21,6 +21,8 @@ export interface Part {
   repeat?: number; step?: number; // draw `repeat` copies, each `step` further down
   logo?: string; alpha?: number; // logo parts: id from theme.logos (w = width); any part: drawn at this opacity
   group?: string; // shop head items hide parts by group (e.g. the default "hat")
+  text?: string; // text parts: drawn centered at (x, y), h = font size (pet-size units)
+  clip?: boolean; // clipped to the body outline (clothes that follow its curve)
 }
 /** Vector logo: one SVG path (`d` string) in a width×height box. */
 export interface Logo { path: string; width: number; height: number }
@@ -46,6 +48,7 @@ export interface ShopItem {
   body?: string; face?: string; cheeks?: string;
   hides?: string[]; // theme part groups to hide while worn
   parts?: Part[];
+  ball?: string; // while worn, the toss token is this ball (theme.token.balls) instead of a coin
 }
 export interface ShopTheme { colors: Record<string, string>; slots: ShopSlot[]; items: ShopItem[] }
 
@@ -72,7 +75,10 @@ export interface Theme {
   hud: { panel: string; text: string; track: string };
   logos: Record<string, Logo>;
   particles: Record<string, { glyph: string; color: string; size: number; outline?: string }>; // floating emotes by event ID ({n} in a glyph = an amount)
-  token: { color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string } };
+  token: {
+    color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string };
+    balls: Record<string, { color: string; seam: string; shine: string }>; // token looks a shop item can swap in (ShopItem.ball)
+  };
   toss: {
     aimColor: string;
     flashColor: string;

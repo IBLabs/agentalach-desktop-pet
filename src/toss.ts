@@ -101,10 +101,13 @@ export function findCatch(p: Vec, v: Vec, petFeet: Vec, petSize: number) {
 
 // ---- drawing (on the full-window fx layer) ---------------------------------------------
 
-export function drawToken(ctx: CanvasRenderingContext2D, k: Token, scale = 1) {
+/** The token: a spinning coin, or a ball (theme.token.balls) when the worn outfit swaps one in. */
+export function drawToken(ctx: CanvasRenderingContext2D, k: Token, scale = 1, ball?: string) {
   const T = theme.token;
   const r = T.radius * easeOutBack(k.appear) * scale;
   if (r <= 0.5 || k.fade <= 0) return;
+  const B = ball ? T.balls[ball] : undefined;
+  if (B) return drawBasketball(ctx, k, r, B);
   const flip = Math.max(0.15, Math.abs(Math.cos(k.spin))); // coin seen edge-on while spinning
   ctx.save();
   ctx.globalAlpha = k.fade * Math.min(1, k.appear * 1.6); // fades in a little ahead of the scale
@@ -131,6 +134,42 @@ export function drawToken(ctx: CanvasRenderingContext2D, k: Token, scale = 1) {
   ctx.beginPath();
   ctx.arc(-r * 0.38, -r * 0.4, r * 0.16, 0, Math.PI * 2);
   ctx.fillStyle = T.shine;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Orange ball with dark seams (a cross plus two side curves) that rolls with the spin. */
+function drawBasketball(ctx: CanvasRenderingContext2D, k: Token, r: number, B: { color: string; seam: string; shine: string }) {
+  ctx.save();
+  ctx.globalAlpha = k.fade * Math.min(1, k.appear * 1.6);
+  ctx.translate(k.pos.x, k.pos.y);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = B.color;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.rotate(k.spin * 0.5);
+  ctx.strokeStyle = B.seam;
+  ctx.lineWidth = Math.max(1, r * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-r, 0), ctx.lineTo(r, 0);
+  ctx.moveTo(0, -r), ctx.lineTo(0, r);
+  for (const side of [-1, 1]) {
+    ctx.moveTo(side * r * 0.62, -r);
+    ctx.quadraticCurveTo(side * r * 0.12, 0, side * r * 0.62, r);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.strokeStyle = B.seam;
+  ctx.lineWidth = Math.max(1, r * 0.1);
+  ctx.stroke();
+  ctx.globalAlpha *= 0.55;
+  ctx.beginPath();
+  ctx.arc(-r * 0.38, -r * 0.4, r * 0.18, 0, Math.PI * 2);
+  ctx.fillStyle = B.shine;
   ctx.fill();
   ctx.restore();
 }

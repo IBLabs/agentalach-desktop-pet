@@ -4,6 +4,7 @@
 import { balance, fmt, theme } from "./config";
 import { hotkeySuffix } from "./hotkeys";
 import { drawShortcutIcon, shortcutAt, shortcutLabel, shortcutSlot } from "./shortcuts";
+import { currentOutfit } from "./shop";
 import { drawToken, newToken, Vec } from "./toss";
 
 const MB = balance.menu;
@@ -84,7 +85,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
     if (action === "toss") {
       const icon = newToken(pos);
       icon.appear = 1;
-      drawToken(ctx, icon, (r / MB.slotRadiusPx) * 0.95);
+      drawToken(ctx, icon, (r / MB.slotRadiusPx) * 0.95, currentOutfit().ball);
     } else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "refill") drawBowlIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "feed") drawStackIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);

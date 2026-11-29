@@ -40,6 +40,7 @@ export interface Outfit {
   hide: string[]; // theme part groups not drawn
   parts: Part[]; // drawn after the theme parts
   faceParts: Part[]; // drawn with the face (follow the eyes' look shift), e.g. glasses
+  ball?: string; // toss token look (theme.token.balls), e.g. a basketball with the jersey
 }
 
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
@@ -344,9 +345,10 @@ function drawBody(
   }
   // part/face coords are in units of pet size: x from center, y down from the body's top
   const at = (x: number, y: number): [number, number] => [x * w, -h + y * s];
+  const clip = () => (bodyPath(ctx, theme.pet.body.shape, w, h), ctx.clip());
   drawFace(ctx, f, at, s, v.facing * theme.pet.face.lookShift * s, o);
-  for (const part of theme.pet.parts) if (!part.group || !o?.hide.includes(part.group)) drawPart(ctx, part, at, s);
-  for (const part of o?.parts ?? []) drawPart(ctx, part, at, s);
+  for (const part of theme.pet.parts) if (!part.group || !o?.hide.includes(part.group)) drawPart(ctx, part, at, s, clip);
+  for (const part of o?.parts ?? []) drawPart(ctx, part, at, s, clip);
   ctx.restore();
 }
 
@@ -407,15 +409,25 @@ function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, sh
 }
 
 /** Theme-defined decorations (hats, curls, ears…) built from simple primitives. */
-function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number) {
+function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number, clipToBody?: () => void) {
   for (let i = 0; i < (p.repeat ?? 1); i++) {
     const [x, y] = at(p.x, p.y + i * (p.step ?? 0));
     ctx.save();
+    if (p.clip) clipToBody?.();
     ctx.translate(x, y);
     ctx.rotate(p.rot ?? 0);
     ctx.globalAlpha *= p.alpha ?? 1;
     if (p.type === "logo") {
       drawLogo(ctx, p.logo!, p.w! * s, p.color);
+      ctx.restore();
+      continue;
+    }
+    if (p.type === "text") {
+      ctx.font = `800 ${p.h! * s}px "Arial Black", -apple-system, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text ?? "", 0, 0);
       ctx.restore();
       continue;
     }

@@ -422,7 +422,7 @@ function drawFx(active: boolean) {
     drawBand(fxCtx, token.home, token.pos);
     if (aim && pullLength(token) >= TB.minPullPx) drawAimArc(fxCtx, token.pos, launchVelocity(token.home, token.pos), now);
   }
-  if (token) drawToken(fxCtx, token);
+  if (token) drawToken(fxCtx, token, 1, currentOutfit().ball);
   if (token && !token.flying && combo.streak) drawComboBadge(token);
   fxDirty = active;
 }
