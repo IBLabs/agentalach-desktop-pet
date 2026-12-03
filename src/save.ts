@@ -1,4 +1,5 @@
-// Save file = JSON in the app data dir, written and signed by the Rust side (HMAC, see lib.rs).
+// Save file = JSON in the app data dir, written and signed by the Rust side with this Mac's Secure
+// Enclave key (see save_sign.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { balance, randomName } from "./config";
 import { GameState, newGame, newPetId } from "./sim";
@@ -15,6 +16,7 @@ const migrations: Record<number, (s: any) => any> = {
   6: (s) => ({ ...s, shortcuts: [], saveVersion: 7 }), // v7: pie-menu shortcuts
   7: (s) => ({ ...s, hotkeys: {}, saveVersion: 8 }), // v8: keyboard shortcuts for pie-menu items
   8: (s) => ({ ...s, board: { ...s.board, id: newPetId(), voted: [], mine: {} }, saveVersion: 9 }), // v9: upvotes
+  9: (s) => ({ ...s, saveVersion: 10 }), // v10: saves are signed by the device key, no longer by HMAC
 };
 
 function migrate(raw: any): GameState {
@@ -29,22 +31,36 @@ function migrate(raw: any): GameState {
 
 /** Saves from before signing (v1–v4) are accepted unsigned once; anything newer must be signed. */
 const FIRST_SIGNED_VERSION = 5;
+/** Saves up to v9 were signed with the old HMAC key: one whose HMAC still checks out is taken over as
+ * it is, once (the Rust side stops reporting "hmac" after the first device-signed save). From v10 on
+ * only a device-key signature counts. Temporary: goes away with the "hmac" case in save_sign.rs. */
+const FIRST_DEVICE_SIGNED_VERSION = 10;
 
 /**
- * Load the save. A save that was edited by hand (bad signature, or unsigned but too new to predate
- * signing) keeps only harmless state (position, board) and starts its progression over: `tampered`.
+ * Load the save. Statuses come from `check_save` (save_sign.rs).
+ * - `tampered`: edited by hand (bad signature, unsigned but too new to predate signing, old HMAC
+ *   format but too new to predate device keys). Keeps only harmless state (position, board) and
+ *   starts its progression over.
+ * - `moved`: properly signed, but by another device's key: the save came from another Mac
+ *   (Migration Assistant, a restored backup) or this Mac's key was lost. The pet keeps everything,
+ *   except that coins are capped like an unsigned legacy save's, since nothing vouches for them.
  */
-export async function loadGame(now: number): Promise<{ state: GameState; fresh: boolean; tampered: boolean }> {
+export async function loadGame(now: number): Promise<{ state: GameState; fresh: boolean; tampered: boolean; moved: boolean }> {
   const base = newGame(now);
   try {
     const { status, json } = await invoke<{ status: string; json: string | null }>("load_save");
     const raw = json ? JSON.parse(json) : null;
-    let tampered = status === "tampered" || (status === "unsigned" && (raw?.saveVersion ?? 0) >= FIRST_SIGNED_VERSION);
+    const version = raw?.saveVersion ?? 0;
+    const tampered =
+      status === "tampered" ||
+      (status === "unsigned" && version >= FIRST_SIGNED_VERSION) ||
+      (status === "hmac" && version >= FIRST_DEVICE_SIGNED_VERSION);
     if (raw && !tampered) {
       const loaded = migrate(raw);
-      if (status === "unsigned") loaded.currency = Math.min(loaded.currency, balance.save.legacyMaxCoins); // can't vouch for it
+      const moved = status === "moved";
+      if (status === "unsigned" || moved) loaded.currency = Math.min(loaded.currency, balance.save.legacyMaxCoins); // can't vouch for it
       // Fill in any needs added to balance.json since this save was written.
-      return { state: { ...base, ...loaded, needs: { ...base.needs, ...loaded.needs } }, fresh: false, tampered: false };
+      return { state: { ...base, ...loaded, needs: { ...base.needs, ...loaded.needs } }, fresh: false, tampered: false, moved };
     }
     if (tampered) {
       let keep: Partial<GameState> = {};
@@ -52,12 +68,12 @@ export async function loadGame(now: number): Promise<{ state: GameState; fresh: 
         const s = raw && migrate(raw);
         if (s) keep = { place: s.place ?? null, board: s.board ?? base.board, name: s.name || base.name, shortcuts: s.shortcuts ?? [], hotkeys: s.hotkeys ?? {} };
       } catch { /* unreadable: nothing to keep */ }
-      return { state: { ...base, ...keep }, fresh: !raw, tampered: true };
+      return { state: { ...base, ...keep }, fresh: !raw, tampered: true, moved: false };
     }
   } catch (e) {
     console.error("load failed, starting fresh", e);
   }
-  return { state: base, fresh: true, tampered: false };
+  return { state: base, fresh: true, tampered: false, moved: false };
 }
 
 export async function saveGame(s: GameState, now: number): Promise<void> {

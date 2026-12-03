@@ -97,7 +97,7 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 9,
+    "version": 10,
     "autosaveSec": 15,
     "legacyMaxCoins": 500
   },

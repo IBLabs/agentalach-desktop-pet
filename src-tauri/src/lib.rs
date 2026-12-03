@@ -1,15 +1,15 @@
 //! Native shell: overlay window, tray menu, save file I/O.
 //! Knows nothing about the game or theme — the frontend pushes all labels.
 
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
+mod save_sign;
+
 use std::{
     fs,
     path::PathBuf,
     process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -43,90 +43,54 @@ fn save_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-// ---- signed saves: the file is {"save": "<game json>", "sig": "<hex HMAC-SHA256 of it>"} -------
-// Stops casual editing of the save (e.g. bumping coins). The key is baked in at build time (build.rs).
-type HmacSha256 = Hmac<Sha256>;
-const SAVE_KEY_A: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_a.bin"));
-const SAVE_KEY_B: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_b.bin"));
+// ---- signed saves (save_sign.rs): signed by a key that belongs to this device ------------------
 
-fn save_mac() -> HmacSha256 {
-    let key: Vec<u8> = SAVE_KEY_A.iter().zip(SAVE_KEY_B).map(|(a, b)| a ^ b).collect();
-    HmacSha256::new_from_slice(&key).expect("any key length works")
+/// This device's save-signing key, opened on first use and kept for the life of the app.
+#[derive(Default)]
+struct SaveKey(OnceLock<Result<save_sign::DeviceKey, String>>, AtomicBool);
+
+fn key_path(app: &AppHandle) -> Result<PathBuf, String> {
+    // Next to the save, and like it, separate for dev builds.
+    Ok(save_path(app)?.with_file_name(if cfg!(debug_assertions) { "save-key-dev.json" } else { "save-key.json" }))
 }
 
-/// What `load_save` found. status: "none" (no save), "ok" (signature checks out), "unsigned" (plain
-/// JSON from before signing existed), "tampered" (bad or missing signature). `json` is the game state
-/// whenever it could be read, even if tampered, so the game can keep harmless parts (pet position…).
-fn loaded(status: &str, json: Option<String>) -> serde_json::Value {
-    serde_json::json!({ "status": status, "json": json })
+fn device_key<'a>(app: &AppHandle, state: &'a SaveKey) -> Result<&'a save_sign::DeviceKey, String> {
+    let path = key_path(app)?;
+    state
+        .0
+        .get_or_init(|| {
+            let key = save_sign::open(&path).inspect_err(|e| eprintln!("[save] {e}: saves can't be loaded or written"))?;
+            eprintln!("[save] signing saves with this Mac's Secure Enclave key");
+            state.1.store(key.sealed, Ordering::Relaxed);
+            Ok(key)
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
 }
 
-/// Sign game JSON into the save-file text.
-fn sign_save(json: &str) -> String {
-    let mut mac = save_mac();
-    mac.update(json.as_bytes());
-    serde_json::json!({ "save": json, "sig": hex::encode(mac.finalize().into_bytes()) }).to_string()
-}
-
-/// Check save-file text: {status, json} as described on `loaded`.
-fn check_save(text: &str) -> serde_json::Value {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        return loaded("tampered", None);
+#[tauri::command]
+fn load_save(app: AppHandle, save_key: State<SaveKey>) -> Result<serde_json::Value, String> {
+    let key = device_key(&app, &save_key)?;
+    let found = match fs::read_to_string(save_path(&app)?) {
+        Ok(text) => save_sign::check_save(&text, &key.key.public, save_key.1.load(Ordering::Relaxed)),
+        Err(_) => save_sign::loaded("none", None),
     };
-    match (value.get("save").and_then(|v| v.as_str()), value.get("sig").and_then(|v| v.as_str())) {
-        (Some(save), Some(sig)) => {
-            let mut mac = save_mac();
-            mac.update(save.as_bytes());
-            let ok = hex::decode(sig).map(|s| mac.verify_slice(&s).is_ok()).unwrap_or(false); // constant-time compare
-            loaded(if ok { "ok" } else { "tampered" }, Some(save.to_string()))
-        }
-        _ if value.get("saveVersion").is_some() => loaded("unsigned", Some(text.to_string())),
-        _ => loaded("tampered", None),
-    }
+    eprintln!("[save] loaded: {}", found["status"].as_str().unwrap_or_default());
+    Ok(found)
 }
 
 #[tauri::command]
-fn load_save(app: AppHandle) -> Result<serde_json::Value, String> {
-    match fs::read_to_string(save_path(&app)?) {
-        Ok(text) => Ok(check_save(&text)),
-        Err(_) => Ok(loaded("none", None)),
-    }
-}
-
-#[tauri::command]
-fn write_save(app: AppHandle, json: String) -> Result<(), String> {
+fn write_save(app: AppHandle, save_key: State<SaveKey>, json: String) -> Result<(), String> {
+    let key = device_key(&app, &save_key)?;
     let path = save_path(&app)?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, sign_save(&json)).map_err(|e| e.to_string())?;
-    fs::rename(tmp, path).map_err(|e| e.to_string())
-}
-
-#[cfg(test)]
-mod save_tests {
-    use super::*;
-
-    #[test]
-    fn signed_save_round_trips() {
-        let json = r#"{"saveVersion":5,"currency":12}"#;
-        let r = check_save(&sign_save(json));
-        assert_eq!(r["status"], "ok");
-        assert_eq!(r["json"], json);
+    fs::write(&tmp, save_sign::sign_save(&json, &key.key)?).map_err(|e| e.to_string())?;
+    fs::rename(tmp, path).map_err(|e| e.to_string())?;
+    // First device-signed save on this install: old HMAC-format saves are no longer taken over.
+    if !save_key.1.swap(true, Ordering::Relaxed) {
+        save_sign::seal(&key_path(&app)?)?;
     }
-
-    #[test]
-    fn edited_save_is_caught() {
-        let file = sign_save(r#"{"saveVersion":5,"currency":12}"#).replace("12", "999999");
-        let r = check_save(&file);
-        assert_eq!(r["status"], "tampered");
-        assert!(r["json"].as_str().unwrap().contains("999999")); // still readable, to keep harmless parts
-    }
-
-    #[test]
-    fn plain_and_garbage_files() {
-        assert_eq!(check_save(r#"{"saveVersion":4,"currency":3}"#)["status"], "unsigned");
-        assert_eq!(check_save("not json")["status"], "tampered");
-        assert_eq!(check_save(r#"{"save":"{}","sig":"zz"}"#)["status"], "tampered");
-    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -820,6 +784,7 @@ pub fn run() {
             watch_displays(app.handle().clone(), win.clone());
             Ok(())
         })
+        .manage(SaveKey::default())
         .invoke_handler(tauri::generate_handler![
             load_save,
             write_save,

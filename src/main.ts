@@ -111,6 +111,7 @@ function sayAwaySummary(elapsed: number, earned: number, before: Record<string, 
 }
 
 if (loaded.tampered) say([T.saveTampered], 6); // the save was edited by hand: progression starts over
+else if (loaded.moved && T.saveMoved) say([T.saveMoved], 6); // the save came from another Mac: all kept, coins capped
 else if (!loaded.fresh) {
   const elapsed = (lastTick - game.lastSeen) / 1000;
   const before = { ...game.needs };

@@ -31,12 +31,43 @@ jobs:
 
       - run: npm ci
 
+      # Apple Developer ID signing + notarization, only when the secrets exist. Without them the
+      # build stays ad-hoc signed ("signingIdentity": "-" in tauri.conf.json), exactly as before.
+      # APPLE_SIGNING_IDENTITY, when set, takes precedence over that "-".
+      #   APPLE_CERTIFICATE           "Developer ID Application" certificate: .p12, base64-encoded
+      #   APPLE_CERTIFICATE_PASSWORD  password of that .p12
+      #   APPLE_SIGNING_IDENTITY      e.g. "Developer ID Application: Name (TEAMID)"
+      #   APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID   notarization (APPLE_PASSWORD = app-specific password)
+      - name: Apple signing
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "::warning::No Developer ID secrets: this release is ad-hoc signed and not notarized"
+            exit 0
+          fi
+          # Hand them to the build step. Only non-empty ones: an empty variable is not the same as none.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            value="${!name}"
+            [ -n "$value" ] || continue
+            { echo "$name<<__PET_ENV__"; echo "$value"; echo "__PET_ENV__"; } >> "$GITHUB_ENV"
+          done
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::warning::Developer ID signed, but notarization secrets are missing: Gatekeeper will still block this build"
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # save-file HMAC key (build.rs); without it the release would sign saves with the public dev key
+          # TEMPORARY: the old save-file HMAC key (build.rs), verify-only, so saves from v0.3.16 and earlier
+          # can be checked on their way to the device key. Remove with the "hmac" case in save_sign.rs.
           PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
         with:
           tagName: ${{ github.ref_name }}
