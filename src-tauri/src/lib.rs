@@ -640,6 +640,43 @@ fn dock_insets(insets: State<DockInsets>) -> serde_json::Value {
     insets.0.lock().unwrap().clone()
 }
 
+/// The cursor in the overlay's own logical px, top-left origin. AppKit gives the mouse and the window
+/// frame in the same global points, so no scale factor or primary-screen height goes into it: those
+/// change under the page when a screen is unplugged, and a stale one put the pet's click target
+/// somewhere else until restart.
+#[tauri::command]
+fn cursor_in_window(app: AppHandle, win: WebviewWindow) -> Result<(f64, f64), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_foundation::{NSPoint, NSRect};
+        let ns_window = win.ns_window().map_err(|e| e.to_string())? as usize;
+        let read = move || unsafe {
+            let ns_window = ns_window as *mut objc2::runtime::AnyObject;
+            let mouse: NSPoint = objc2::msg_send![objc2::class!(NSEvent), mouseLocation];
+            let frame: NSRect = objc2::msg_send![ns_window, frame];
+            (mouse.x - frame.origin.x, frame.origin.y + frame.size.height - mouse.y)
+        };
+        if MainThreadMarker::new().is_some() {
+            return Ok(read());
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(read());
+        })
+        .map_err(|e| e.to_string())?;
+        rx.recv_timeout(Duration::from_secs(1)).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        let k = win.scale_factor().map_err(|e| e.to_string())?;
+        let c = win.cursor_position().map_err(|e| e.to_string())?;
+        let o = win.outer_position().map_err(|e| e.to_string())?;
+        Ok((c.x / k - f64::from(o.x) / k, c.y / k - f64::from(o.y) / k))
+    }
+}
+
 /// The window level `alwaysOnTop` gave the overlay, saved while it's raised over the Dock.
 #[cfg(target_os = "macos")]
 static NORMAL_LEVEL: Mutex<Option<isize>> = Mutex::new(None);
@@ -803,6 +840,7 @@ pub fn run() {
             run_shortcut,
             dock_insets,
             set_over_dock,
+            cursor_in_window,
             restart_app,
             quit_app,
             audio_playing

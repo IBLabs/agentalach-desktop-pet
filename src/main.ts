@@ -1,7 +1,7 @@
 // Wiring: logic tick (1 Hz), render loop (low fps), hover click-through, tray, persistence.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, newName, pick, StateId, theme } from "./config";
 import { advance, chooseState, comboMultiplier, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
@@ -919,14 +919,10 @@ function renderFrame(t: number, dt: number) {
 }
 
 // ---- click-through except over the pet --------------------------------------------
-// The cursor and the window origin come back in physical pixels at different scales on macOS: the
-// cursor at the primary screen's, the window at its own screen's. With a 1x and a 2x screen they only
-// agree while the pet is on the primary one, so turn each back into points with its own scale.
-let scale = await win.scaleFactor();
-const primaryScale = async () => (await primaryMonitor().catch(() => null))?.scaleFactor ?? scale;
-let cursorScale = await primaryScale();
+// The native side reports the cursor in the window's own points, so unplugging a screen (which
+// changes the primary screen and the scales under us) can't throw the pet's click target off.
 let ignoring = true;
-let polling = false;
+let pollingSince = 0; // a poll stuck on a call that never answers (mid display change) stops blocking after a second
 
 // ---- the screen changed (display plugged in/out, resolution, scaling, Dock): the native side refits
 // the window, and everything sized or clamped to the old window follows ----
@@ -938,8 +934,7 @@ const onScreenChange = () => (screenQueue = screenQueue.then(fitToScreen, fitToS
 async function fitToScreen() {
   await readInsets();
   refitCanvases();
-  scale = await win.scaleFactor();
-  cursorScale = await primaryScale();
+  await win.setIgnoreCursorEvents(ignoring).catch(() => {}); // the window moved screens: say again whether it takes clicks
   const wasFloor = lastFloor;
   lastFloor = floorY();
   // standing on the floor stays on the floor; anywhere else just gets pulled back on screen
@@ -976,12 +971,11 @@ function overPet(clientX: number, clientY: number) {
 }
 
 setInterval(async () => {
-  if (polling) return;
-  polling = true;
+  const now = performance.now();
+  if (now - pollingSince < 1000) return;
+  pollingSince = now;
   try {
-    const [cursor, origin] = await Promise.all([cursorPosition(), win.outerPosition()]);
-    const x = cursor.x / cursorScale - origin.x / scale;
-    const y = cursor.y / cursorScale - origin.y / scale;
+    const [x, y] = await invoke<[number, number]>("cursor_in_window");
     const over = overPet(x, y);
     hovered = over;
     const tokenHover = overToken(x, y);
@@ -989,11 +983,11 @@ setInterval(async () => {
     const shopHover = overShop(x, y) || overPicker(x, y) || overChangelog(x, y);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
+      await win.setIgnoreCursorEvents(!wantInput); // flip the flag only once it took, so a failed call is retried
       ignoring = !wantInput;
-      await win.setIgnoreCursorEvents(ignoring);
     }
   } finally {
-    polling = false;
+    pollingSince = 0;
   }
 }, 50);
 
