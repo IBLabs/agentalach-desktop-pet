@@ -18,6 +18,7 @@ const migrations: Record<number, (s: any) => any> = {
   8: (s) => ({ ...s, board: { ...s.board, id: newPetId(), voted: [], mine: {} }, saveVersion: 9 }), // v9: upvotes
   9: (s) => ({ ...s, seenVersion: "", saveVersion: 10 }), // v10: changelog ("" = show this version's notes once)
   10: (s) => ({ ...s, saveVersion: 11 }), // v11: saves are signed by the device key, no longer by HMAC
+  11: (s) => ({ ...s, shop: { ...s.shop, equipped: { ...s.shop?.equipped, head: "head_santa" } }, saveVersion: 12 }), // v12: every pet puts on the Christmas hat once
 };
 
 function migrate(raw: any): GameState {

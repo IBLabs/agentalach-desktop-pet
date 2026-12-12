@@ -97,7 +97,7 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 11,
+    "version": 12,
     "autosaveSec": 15,
     "legacyMaxCoins": 500
   },
@@ -235,6 +235,7 @@
       "head_classic": 0,
       "head_tichel": 0,
       "head_menorah": 0,
+      "head_santa": 0,
       "head_rival": 0,
       "head_kippah": 300,
       "head_durag": 125,
