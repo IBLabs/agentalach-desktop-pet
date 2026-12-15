@@ -538,6 +538,25 @@
     "trayCurrency": "{amount} {currency}  (×{mult})",
     "trayNeed": "{name}: {pct}%",
     "trayState": "{pet} is {state}",
+    "photo": {
+      "menuAction": "Take a photo",
+      "copy": "Copy image",
+      "save": "Save PNG",
+      "close": "Close photo",
+      "hint": "Copy and paste into Slack or any chat.",
+      "copied": "Copied!",
+      "saved": "Saved to Downloads",
+      "failed": "Couldn’t export the photo. Try again.",
+      "paletteLabel": "Card color",
+      "palettes": [
+        { "name": "Peach", "sky": "#ffbd8c", "light": "#ffe6b4", "paper": "#fbf6ea", "ink": "#1c1a16", "accent": "#b3262b" },
+        { "name": "Rose", "sky": "#ff99b8", "light": "#ffd5db", "paper": "#fff0f2", "ink": "#45152d", "accent": "#a71c58" },
+        { "name": "Lavender", "sky": "#b79af8", "light": "#e3cdff", "paper": "#f6efff", "ink": "#28193f", "accent": "#6740a4" },
+        { "name": "Sky", "sky": "#79c6ff", "light": "#c5edff", "paper": "#eff9ff", "ink": "#142f51", "accent": "#165796" },
+        { "name": "Mint", "sky": "#77d5b7", "light": "#c6f3d6", "paper": "#eefbf1", "ink": "#10392e", "accent": "#126851" },
+        { "name": "Midnight", "sky": "#263665", "light": "#405694", "paper": "#182143", "ink": "#fff5dd", "accent": "#ffd788" }
+      ]
+    },
     "stateNames": {
       "idle": "chilling",
       "walk": "wandering",

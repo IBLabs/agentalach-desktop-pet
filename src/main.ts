@@ -10,6 +10,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { startIntro } from "./intro";
 import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { keepPanelsOnScreen, panelDragging } from "./drag";
+import { closePhoto, openPhoto, overPhoto, photoOpen } from "./photo";
 import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
 import { changelogOpen, closeChangelog, openChangelog, overChangelog, startChangelog, stepChangelog } from "./changelog";
 import { closePicker, openKeyPanel, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
@@ -1033,7 +1034,7 @@ setInterval(async () => {
     hovered = over;
     const tokenHover = overToken(x, y);
     const boardHover = boardActive() && overBoard(x, y);
-    const shopHover = overShop(x, y) || overPicker(x, y) || overChangelog(x, y);
+    const shopHover = overPhoto(x, y) || overShop(x, y) || overPicker(x, y) || overChangelog(x, y);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       await win.setIgnoreCursorEvents(!wantInput); // flip the flag only once it took, so a failed call is retried
@@ -1145,6 +1146,7 @@ window.addEventListener("mousedown", (e) => {
   pickSlot(slotAction(hoveredSlot(menu)), e.altKey);
 }, true);
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !menu) closePhoto();
   if (e.key === "Escape" && menu && !menu.closing) pickSlot("");
 });
 
@@ -1161,16 +1163,22 @@ function runAction(action: string, edit = false) {
   if (!action) return;
   const sc = shortcutSlot(action);
   if (sc !== null) {
-    if (edit || !game.shortcuts[sc]) closeShop(), closeComposer(), closeFeed(), closeChangelog(); // the picker opens: one panel at a time
+    if (edit || !game.shortcuts[sc]) closePhoto(), closeShop(), closeComposer(), closeFeed(), closeChangelog(); // the picker opens: one panel at a time
     return pickShortcut(sc, edit);
   }
   if (edit) {
-    closeShop(), closeComposer(), closeFeed(), closeChangelog();
+    closePhoto(), closeShop(), closeComposer(), closeFeed(), closeChangelog();
     return openKeyPanel(action, actionName(action));
   }
-  if (action === "board" || action === "feed" || action === "shop") closePicker(), closeChangelog();
+  if (action === "board" || action === "feed" || action === "shop" || action === "photo") {
+    closePhoto(), closePicker(), closeChangelog();
+  }
   if (action === "board" || action === "feed") closeShop(); // one panel at a time
-  if (action === "toss") startToss();
+  if (action === "photo") {
+    closeShop(), closeComposer(), closeFeed();
+    openPhoto(game, currentOutfit(), petState);
+    void win.setFocus();
+  } else if (action === "toss") startToss();
   else if (action === "board") compose();
   else if (action === "refill") feedPet();
   else if (action === "feed") openFeed();
@@ -1183,7 +1191,7 @@ function runAction(action: string, edit = false) {
 
 // Token: press on it, pull back, let go to launch (capture phase so it wins over the pet).
 window.addEventListener("mousedown", (e) => {
-  if (e.button !== 0 || menu || !overToken(e.clientX, e.clientY) || !token) return;
+  if (e.button !== 0 || menu || overPhoto(e.clientX, e.clientY) || !overToken(e.clientX, e.clientY) || !token) return;
   e.preventDefault();
   e.stopPropagation();
   aim = { from: { ...token.home }, to: { x: e.clientX, y: e.clientY } };
@@ -1495,7 +1503,7 @@ const updatedTo = startChangelog(
       saveGame(game, Date.now());
     },
     focusWindow: () => win.setFocus(),
-    opened: () => (closeShop(), closeComposer(), closeFeed(), closePicker()),
+    opened: () => (closePhoto(), closeShop(), closeComposer(), closeFeed(), closePicker()),
   },
   appVersion,
   loaded.fresh,
@@ -1511,6 +1519,6 @@ if (updatedTo) {
 
 // New versions install themselves, but only restart while nobody is playing with the pet.
 startUpdates(
-  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen() || pickerOpen() || changelogOpen()),
+  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || photoOpen() || shopOpen() || pickerOpen() || changelogOpen()),
   () => saveGame(game, Date.now()),
 );

@@ -1,6 +1,6 @@
 // Draws the pet + mini HUD into a small canvas that moves with the pet.
 // All visuals (body shape, face, parts, animation frames) come from the theme.
-import { drawLogo, Frame, NEED_IDS, Part, PortalStyle, StateId, theme } from "./config";
+import { Animation, drawLogo, Frame, NEED_IDS, Part, PortalStyle, StateId, theme } from "./config";
 
 export const CANVAS_W = 280;
 export const CANVAS_H = 280;
@@ -197,11 +197,15 @@ export function petBox() {
   return { x: CANVAS_W / 2 - p.size * 0.6, y: GROUND - h, w: p.size * 1.2, h };
 }
 
+function animationFrame(anim: Animation, timeSec: number) {
+  const i = Math.floor(timeSec * anim.fps);
+  return anim.frames[anim.loop === false ? Math.min(i, anim.frames.length - 1) : i % anim.frames.length];
+}
+
 export function draw(ctx: CanvasRenderingContext2D, v: View, timeSec: number) {
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
   const anim = theme.animations[theme.states[v.state].animation];
-  const i = Math.floor(timeSec * anim.fps);
-  const f = anim.frames[anim.loop === false ? Math.min(i, anim.frames.length - 1) : i % anim.frames.length];
+  const f = animationFrame(anim, timeSec);
   const s = theme.pet.size * v.scale;
   const cx = CANVAS_W / 2;
   const ground = GROUND - FOOT_PAD;
@@ -304,10 +308,11 @@ function drawOutlined(
   ctx.drawImage(petLayer, 0, 0, CANVAS_W, CANVAS_H);
 }
 
-/** The pet standing in its idle animation, feet at (cx, ground): shop previews. */
-export function drawPetPreview(ctx: CanvasRenderingContext2D, outfit: Outfit, cx: number, ground: number, s: number, timeSec: number) {
-  const anim = theme.animations[theme.states.idle.animation];
-  const f = anim.frames[Math.floor(timeSec * anim.fps) % anim.frames.length];
+/** Shop and photo portraits, with the feet anchored at (cx, ground). */
+export function drawPetPreview(ctx: CanvasRenderingContext2D, outfit: Outfit, cx: number, ground: number, s: number, timeSec: number,
+  state: StateId = "idle", facing: 1 | -1 = 1) {
+  const anim = theme.animations[theme.states[state].animation];
+  const f = animationFrame(anim, timeSec);
   const w = s * (f.sx ?? 1), h = s * theme.pet.body.height * (f.sy ?? 1);
   ctx.save();
   ctx.fillStyle = theme.pet.shadow;
@@ -315,7 +320,7 @@ export function drawPetPreview(ctx: CanvasRenderingContext2D, outfit: Outfit, cx
   ctx.ellipse(cx, ground, s * 0.45, s * 0.05, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  drawBody(ctx, anim.body, f, { facing: 1, swing: 0, outfit }, cx, ground - h + (f.dy ?? 0), w, h, s, false);
+  drawBody(ctx, anim.body, f, { facing, swing: 0, outfit }, cx, ground - h + (f.dy ?? 0) * s / theme.pet.size, w, h, s, false, anim.parts);
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -498,14 +503,14 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number, cli
 }
 
 /** Width of an amount written with the currency sign right after it (no space). */
-function amountWidth(ctx: CanvasRenderingContext2D, amount: string): number {
+export function amountWidth(ctx: CanvasRenderingContext2D, amount: string): number {
   const sign = theme.currency.sign;
   if (!sign) return ctx.measureText(`${amount} ${theme.currency.short}`).width;
   return ctx.measureText(amount).width + ctx.measureText(sign.glyph).width + 1.5; // + the bars' overhang
 }
 
 /** Draw an amount + currency sign, left edge at x, on `baseline` (uses the current font and fill). */
-function drawAmount(ctx: CanvasRenderingContext2D, amount: string, x: number, baseline: number) {
+export function drawAmount(ctx: CanvasRenderingContext2D, amount: string, x: number, baseline: number) {
   const sign = theme.currency.sign;
   ctx.save();
   ctx.direction = "ltr";

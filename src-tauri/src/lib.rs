@@ -2,6 +2,7 @@
 //! Knows nothing about the game or theme — the frontend pushes all labels.
 
 mod save_sign;
+mod photo;
 
 use std::{
     fs,
@@ -834,6 +835,8 @@ pub fn run() {
         .manage(SaveKey::default())
         .invoke_handler(tauri::generate_handler![
             load_save,
+            photo::copy_photo,
+            photo::save_photo,
             write_save,
             update_tray,
             list_apps,

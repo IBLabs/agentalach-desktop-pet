@@ -143,10 +143,19 @@ attacks above would go away.
 
 ## Pie menu
 
-Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
+Hold right-click on the pet: 8 slots fan out around it. Move onto a slot and release to pick it;
 releasing on an empty (dashed) slot does nothing. Or just right-click (two-finger tap / ctrl-click on a
 trackpad) without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
-`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4, `"shop"` in slot 5, `"shortcut:0"` / `"shortcut:1"` in slots 6–7); colors are `menu` in the theme.
+`balance.json` (`menu.items`), clockwise from the top — toss, photo, board, refill, feed, shop and two shortcuts.
+
+### Pet photos
+
+Right-click your pet and choose the camera to freeze a portrait with its outfit, name and coin balance.
+Pick a color using the swatches below the photo. The preview tilts as you move your cursor over it.
+The exported photo stays flat and uses the selected colors. It never captures your desktop.
+Choose **Copy image** and paste with ⌘V in Slack
+or another chat, or **Save PNG** to keep a 1080 × 1350 image in Downloads. Drag the card to move it,
+or close it with × or Esc.
 
 ### Shortcuts
 

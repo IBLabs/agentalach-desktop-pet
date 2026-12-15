@@ -158,9 +158,10 @@
     }
   },
   "menu": {
-    "slots": 7,
+    "slots": 8,
     "items": [
       "toss",
+      "photo",
       "board",
       "refill",
       "feed",

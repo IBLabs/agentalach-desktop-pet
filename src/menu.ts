@@ -86,7 +86,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
       const icon = newToken(pos);
       icon.appear = 1;
       drawToken(ctx, icon, (r / MB.slotRadiusPx) * 0.95, currentOutfit().ball);
-    } else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    } else if (action === "photo") drawCameraIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "refill") drawBowlIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "feed") drawStackIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "shop") drawBagIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
@@ -106,11 +107,36 @@ export function slotLabel(action: string): string {
 export function actionName(action: string): string {
   const T = theme.text;
   if (action === "toss") return fmt(T.tossAction, { token: T.tokenName });
+  if (action === "photo") return T.photo.menuAction;
   if (action === "board") return T.board.menuAction;
   if (action === "feed") return T.board.readAction;
   if (action === "shop") return T.shop.menuAction;
   if (action === "refill") return fmt(T.refillAction, { cost: balance.refill.cost, currency: theme.currency.name });
   return action;
+}
+
+function drawCameraIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  const C = theme.shop.colors;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = C.ink;
+  ctx.beginPath();
+  ctx.roundRect(-14, -9, 28, 20, 4);
+  ctx.roundRect(-6, -12, 12, 5, 2);
+  ctx.fill();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(-13, -6, 26, 6);
+  ctx.beginPath();
+  ctx.arc(0, 1, 6, 0, Math.PI * 2);
+  ctx.fillStyle = C.ink;
+  ctx.fill();
+  ctx.strokeStyle = C.paper;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = C.accent;
+  ctx.fillRect(8, -5, 3, 3);
+  ctx.restore();
 }
 
 /** Tiny folded newspaper: masthead bar, headline bar, column lines. */
